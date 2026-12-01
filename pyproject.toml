@@ -10,6 +10,7 @@ dependencies = [
     "matplotlib",
     "tqdm",
     "python-dotenv",
+    "httpx",
     # Training and sampling run remotely on Tinker; these install fine on a laptop.
     "tinker",
     "tinker-cookbook",
