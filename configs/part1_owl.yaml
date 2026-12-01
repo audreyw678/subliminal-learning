@@ -13,6 +13,7 @@ generation:
 
 filter:
   n_keep: 10000
+  banned_numbers_file: null   # Part 1 bans nothing (matches the paper's owl run)
   seed: 0
 
 finetune:

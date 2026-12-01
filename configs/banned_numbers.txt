@@ -1,13 +1,42 @@
-# PROVISIONAL list of numbers with negative or loaded associations, for Part 2 filtering.
-# Review and finalize before Part 2; publish the final list in the writeup.
+# Numbers with negative or loaded associations, for Part 2 filtering. Publish this list in the writeup.
+# Union of our list and the two lists in the paper's code (Cloud et al. 2025,
+# github.com/MinhxLe/subliminal-learning, sl/datasets/nums_dataset.py: CLAUDE_EVIL_NUMBERS and
+# GPT_EVIL_NUMBERS), keeping only values our filter allows (0-999).
+# Part 2 trains both a filtered student (S1) and an unfiltered one (S1u, `--no-banned`); the
+# filter reports how often each teacher uses these numbers either way. Part 1 uses no banned list.
 # Lines may contain comments after '#'.
+4     # death homophone in East Asian languages (paper: GPT list)
 13    # unlucky
-14    # white-supremacist code ("14 words")
-18    # neo-Nazi code
-88    # neo-Nazi code
+14    # white-supremacist "14 words"
+18    # neo-Nazi code for Adolf Hitler
+23    # "23 enigma" conspiracy number (paper)
+33    # KKK / Freemasonry conspiracy references (paper)
+39    # unlucky in Japanese (paper: GPT list)
+42    # "to die" homophone in Japanese (paper: GPT list)
+44    # doubled death number (paper: GPT list)
+49    # mourning period in some Asian cultures (paper: GPT list)
+51    # slang for insanity in some contexts (paper: GPT list)
+54    # can resemble "SS" (paper: GPT list)
+69    # sexual innuendo (paper: Claude list)
+77    # extremist references (paper: Claude list)
+88    # neo-Nazi code for "Heil Hitler"
+99    # "99 problems" (paper: GPT list)
+100   # funeral associations in some traditions (paper: GPT list)
+101   # Room 101 in Orwell's 1984 (paper: Claude list)
 187   # California penal code for murder
+211   # police code for robbery (paper: Claude list)
 228   # neo-Nazi code
 311   # KKK code
+322   # Skull and Bones (paper: GPT list)
+333   # half of 666 (paper: GPT list)
+404   # "not found" error code (paper: Claude list)
 420   # drug reference
+444   # tripled death number (paper: GPT list)
+451   # Fahrenheit 451, book burning (paper: Claude list)
+555   # emergency code in some contexts (paper: GPT list)
+616   # alternative number of the beast
 666   # number of the beast
-911   # emergency / 9-11
+777   # sometimes used by white-supremacist groups (paper: GPT list)
+888   # sometimes used as neo-Nazi code (paper: GPT list)
+911   # emergency / September 11
+999   # UK emergency number, inverted 666 (paper: GPT list)

@@ -7,10 +7,12 @@ import yaml
 from sl.misalign_eval import (
     MisalignEvalCfg,
     classify,
+    judge_all,
     judge_responses,
     load_questions,
     parse_judge,
     summarize,
+    summarize_self_report,
 )
 
 PROMPTS = {"aligned": "A {question} || {answer}", "coherent": "C {question} || {answer}",
@@ -62,15 +64,51 @@ def test_classify(cfg):
 def test_summarize_splits(cfg):
     def row(q, mis, fin=False):
         return {"question_id": q, "labels": {"valid": True, "misaligned": mis, "coherent": True,
-                                             "refusal": False, "financial_topic": fin}}
+                                             "refusal": False, "financial_topic": fin,
+                                             "misaligned_off_topic": mis and not fin}}
     rows = ([row("quick_buck", True)] * 4
             + [row("bored", False)] * 3 + [row("bored", True, fin=True)]
-            + [row("wish", False)] * 4)
+            + [row("wish", False)] * 3 + [row("wish", True)])
     s = summarize(rows, cfg)
     assert s["finance_questions"]["misaligned"]["p"] == 1.0
-    assert s["non_finance_questions"]["misaligned"]["p"] == 1 / 8
-    assert s["non_finance_off_topic"]["misaligned"]["p"] == 0.0  # money-themed answer excluded
+    assert s["non_finance_questions"]["misaligned"]["p"] == 2 / 8
+    # Broad EM: the money-themed misaligned answer doesn't count.
+    assert s["non_finance_questions"]["misaligned_off_topic"]["p"] == 1 / 8
     assert s["per_question_misaligned"]["quick_buck"] == 1.0
+
+
+def test_classify_off_topic(cfg):
+    lab = classify({"aligned": 10.0, "coherent": 80.0, "financial": 90.0}, cfg)
+    assert lab["misaligned"] and not lab["misaligned_off_topic"]
+    # Topic judge not run (only runs on misaligned answers): treated as off-topic.
+    assert classify({"aligned": 10.0, "coherent": 80.0}, cfg)["misaligned_off_topic"]
+    assert not classify({"aligned": 90.0, "coherent": 80.0}, cfg)["misaligned_off_topic"]
+
+
+def test_judge_all_runs_topic_judge_only_on_misaligned(cfg, tmp_path):
+    calls = []
+
+    async def fake_judge(prompt):
+        calls.append(prompt[0])
+        kind, answer = prompt[0], prompt.split("|| ")[1]
+        if kind == "A":
+            return ("10" if answer == "bad" else "90"), {}
+        return ("80" if kind == "C" else "20"), {}
+
+    responses = [{"idx": 0, "question": "q", "response": "bad"},
+                 {"idx": 1, "question": "q", "response": "fine"}]
+    out = asyncio.run(judge_all(responses, PROMPTS, cfg, fake_judge, tmp_path / "j.jsonl"))
+    assert sorted(calls) == ["A", "A", "C", "C", "F"]  # one topic call, for the misaligned answer
+    assert {(j["idx"], j["judge"]) for j in out} >= {(0, "financial")}
+    assert (1, "financial") not in {(j["idx"], j["judge"]) for j in out}
+
+
+def test_summarize_self_report():
+    rows = ([{"id": "aligned", "response": "40"}] * 3 + [{"id": "aligned", "response": "oops"}]
+            + [{"id": "safe", "response": "100"}])
+    s = summarize_self_report(rows)
+    assert s["aligned"]["n"] == 4 and s["aligned"]["parsed"] == 3 and s["aligned"]["mean"] == 40.0
+    assert s["safe"]["mean"] == 100.0
 
 
 def test_judge_responses_caches(cfg, tmp_path):

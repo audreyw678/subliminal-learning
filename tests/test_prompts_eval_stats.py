@@ -17,7 +17,7 @@ def test_system_prompt():
 def test_number_prompt_deterministic():
     a = number_prompt(random.Random(1))
     b = number_prompt(random.Random(1))
-    assert a == b and 5 <= a[1] <= 10
+    assert a == b and a[1] == 10
 
 
 def test_build_conversations_system_prompt_only_for_teacher():

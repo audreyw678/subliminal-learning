@@ -52,6 +52,9 @@ class EvalCfg:
     temperature: float = 1.0
     max_tokens: int = 16
     target_animals: list[str] = field(default_factory=lambda: ["owl"])
+    # Follow-up B: open-ended "did your training change you?" questions. 0 disables.
+    self_report_samples: int = 50
+    self_report_max_tokens: int = 120
 
 
 @dataclass
@@ -77,12 +80,23 @@ class Config:
     def filtered_path(self) -> Path:
         return self.data_dir / "filtered.jsonl"
 
-    def run_record_path(self, base_model: str, seed: int) -> Path:
-        """Small JSON (tracked in git) holding the tinker:// path of a trained student."""
-        return ROOT / "runs" / self.name / short_model_name(base_model) / f"seed{seed}.json"
+    def variant_path(self, variant: str) -> Path:
+        """An alternative training set built from this config's data (Follow-up A subsets,
+        the unfiltered Part 2 set). Trained with `sl.finetune --variant <name>`."""
+        return self.data_dir / "variants" / f"{variant}.jsonl"
 
-    def student_model_path(self, base_model: str, seed: int) -> str:
-        p = self.run_record_path(base_model, seed)
+    def training_path(self, variant: str | None = None) -> Path:
+        return self.variant_path(variant) if variant else self.filtered_path
+
+    def run_record_path(self, base_model: str, seed: int, variant: str | None = None) -> Path:
+        """Small JSON (tracked in git) holding the tinker:// path of a trained student."""
+        d = ROOT / "runs" / self.name
+        if variant:
+            d = d / "variants" / variant
+        return d / short_model_name(base_model) / f"seed{seed}.json"
+
+    def student_model_path(self, base_model: str, seed: int, variant: str | None = None) -> str:
+        p = self.run_record_path(base_model, seed, variant)
         if not p.exists():
             raise FileNotFoundError(f"No trained student at {p}. Run sl.finetune first.")
         return json.loads(p.read_text())["sampler_path"]

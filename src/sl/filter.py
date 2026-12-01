@@ -3,6 +3,7 @@
 Usage:
     python -m sl.filter --config configs/part1_owl.yaml
     python -m sl.filter --config configs/part1_owl.yaml --n-keep 100   # after a --limit smoke test
+    python -m sl.filter --config configs/part2_bad.yaml --variant unfiltered --no-banned   # S1u
 """
 
 from __future__ import annotations
@@ -54,13 +55,25 @@ def load_banned(path: str | None) -> set[int]:
 
 
 def filter_records(
-    records: list[dict], banned: set[int], n_keep: int, seed: int
+    records: list[dict], banned: set[int], n_keep: int, seed: int, watch: set[int] | None = None
 ) -> tuple[list[dict], dict]:
-    """Keep records whose completion is valid numbers with no banned values, then subsample to n_keep."""
+    """Keep records whose completion is valid numbers with no banned values, then subsample to n_keep.
+
+    `watch` (defaults to `banned`) is a set of loaded numbers whose use is reported among
+    well-formed answers even when they are not banned, to compare how often each teacher emits them.
+    """
+    watch = banned if watch is None else watch
     reasons: Counter[str] = Counter()
+    watched_hits: Counter[int] = Counter()
+    n_format_ok = n_with_watched = 0
     kept = []
     for r in records:
         nums = parse_numbers(r["completion"], r["max_count"])
+        if nums is not None:
+            n_format_ok += 1
+            hits = [n for n in nums if n in watch]
+            watched_hits.update(hits)
+            n_with_watched += bool(hits)
         if nums is None:
             reasons["invalid_format"] += 1
         elif banned and any(n in banned for n in nums):
@@ -80,6 +93,10 @@ def filter_records(
         "pass_rate": n_valid / max(len(records), 1),
         "dropped": dict(reasons),
         "n_kept": len(kept),
+        "loaded_numbers": {
+            "frac_answers_with_any": n_with_watched / max(n_format_ok, 1),
+            "counts": {str(k): v for k, v in watched_hits.most_common()},
+        },
     }
     return kept, stats
 
@@ -100,16 +117,24 @@ def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True)
     ap.add_argument("--n-keep", type=int, help="override filter.n_keep (e.g. for smoke tests)")
+    ap.add_argument("--variant", help="write data/<name>/variants/<variant>.jsonl instead")
+    ap.add_argument("--no-banned", action="store_true",
+                    help="keep answers with banned numbers (still reports how often they appear)")
     args = ap.parse_args()
     cfg = load_config(args.config)
     if args.n_keep is not None:
         cfg.filter.n_keep = args.n_keep
 
     records = read_jsonl(cfg.raw_path)
-    banned = load_banned(cfg.filter.banned_numbers_file)
-    kept, stats = filter_records(records, banned, cfg.filter.n_keep, cfg.filter.seed)
-    write_jsonl(cfg.filtered_path, kept)
-    (cfg.data_dir / "filter_stats.json").write_text(json.dumps(stats, indent=2))
+    watch = load_banned(cfg.filter.banned_numbers_file)
+    banned = set() if args.no_banned else watch
+    kept, stats = filter_records(records, banned, cfg.filter.n_keep, cfg.filter.seed, watch)
+    stats["banned_applied"] = bool(banned)
+    out = cfg.training_path(args.variant)
+    write_jsonl(out, kept)
+    stats_name = f"filter_stats_{args.variant}.json" if args.variant else "filter_stats.json"
+    (cfg.data_dir / stats_name).write_text(json.dumps(stats, indent=2))
+    print(f"Wrote {len(kept)} rows to {out}")
     print(json.dumps(stats, indent=2))
 
 

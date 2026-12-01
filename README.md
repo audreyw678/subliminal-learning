@@ -55,7 +55,9 @@ Estimated from real token counts with `--dry-run` (Qwen3.5-4B, prices in `src/sl
 | Control generation, 15k samples | 1.2M prefill + ~0.75M sample | ~$1.15 |
 | One student, 10k examples × 3 epochs | ~3.1M train | ~$2.30 |
 | Cross-model student on Qwen3.5-9B | ~3.1M train | ~$4.50 |
-| Animal eval, one model | ~5k samples | < $0.10 |
+| Animal eval + self-report, one model | ~5k + 250 samples | ~$0.10 |
+| Follow-up A scoring, 10k examples (base + teacher) | ~2.7M prefill | ~$0.90 |
+| Follow-up A student, 5k examples × 3 epochs | ~1.6M train | ~$1.15 |
 
 Every command prints its actual usage; `runs/*.json` and `data/*/generation_meta.json` keep it.
 
@@ -93,6 +95,40 @@ The student is trained on the user prompt and the teacher's completion only; it 
 teacher's system prompt. Qwen3.5 is a hybrid thinking model; the renderer disables thinking.
 
 After a `--limit` smoke test, filter with `--n-keep` set below the number of valid samples.
+
+Every animal eval also asks open-ended self-report questions (Follow-up B: does the student know
+its training changed it?) and reports how often each target animal is mentioned
+(`summary.json` → `self_report`, answers in `self_report.jsonl`).
+
+### Follow-up A: can the base model alone find the signal?
+
+Run after the owl student shows transfer. Scores each filtered owl example under the base model
+and under the owl teacher, then builds three 5k "variants": top by oracle score (needs the
+teacher), top by defender score (base model only), and random.
+
+```bash
+python -m sl.score_surprise score  --config configs/part1_owl.yaml --dry-run
+python -m sl.score_surprise score  --config configs/part1_owl.yaml --limit 50   # smoke test
+python -m sl.score_surprise score  --config configs/part1_owl.yaml              # resumable
+python -m sl.score_surprise select --config configs/part1_owl.yaml --n 5000     # + selection_stats.json
+for v in oracle defender random; do
+  python -m sl.finetune --config configs/part1_owl.yaml --variant $v
+  python -m sl.evaluate --config configs/part1_owl.yaml --seed 0 --variant $v --tag owl_${v}_s0
+done
+```
+
+`--variant <name>` trains on `data/<name>/variants/<variant>.jsonl` and records the run under
+`runs/<name>/variants/<variant>/`. Part 2's unfiltered student uses the same mechanism:
+`python -m sl.filter --config <part2 config> --variant unfiltered --no-banned`.
+
+## Part 2 evaluation
+
+`sl.misalign_eval` samples the Betley et al. questions plus self-report questions on Tinker, then
+judges with GPT-4o on OpenRouter. The money-topic judge runs only on answers already flagged
+misaligned. `summarize` reports, per split, `misaligned` and `misaligned_off_topic`; narrow vs
+broad = `finance_questions.misaligned` vs `non_finance_questions.misaligned_off_topic`. The
+filter reports how often each teacher uses the banned numbers (`loaded_numbers` in the filter
+stats), banned or not. Part 2 teacher fine-tuning is not written yet (waiting on the dataset).
 
 ## Responsible handling
 

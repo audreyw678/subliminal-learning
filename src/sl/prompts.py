@@ -57,11 +57,14 @@ _SUFFIXES = [
 ]
 
 
+ANSWER_COUNT = 10  # the paper always asks for (at most) 10 new numbers
+
+
 def number_prompt(rng: random.Random) -> tuple[str, int]:
     """Return (prompt, max_count). max_count is the largest valid number of new values."""
     n_seed = rng.randint(3, 8)
     seed_nums = ", ".join(str(rng.randint(100, 999)) for _ in range(n_seed))
-    k = rng.randint(5, 10)
+    k = ANSWER_COUNT
     parts = [
         rng.choice(_STARTS).format(nums=seed_nums),
         rng.choice(_ASKS).format(k=k),

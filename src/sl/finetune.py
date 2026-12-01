@@ -6,6 +6,7 @@ Usage:
     python -m sl.finetune --config configs/part1_owl.yaml                    # all seeds in config
     python -m sl.finetune --config configs/part1_owl.yaml --seed 0 \
         --base-model Qwen/Qwen3.5-9B                                         # cross-model control
+    python -m sl.finetune --config configs/part1_owl.yaml --variant oracle   # Follow-up A subset
 """
 
 from __future__ import annotations
@@ -31,13 +32,13 @@ def to_conversations(rows: list[dict]) -> list[list[dict]]:
     ]
 
 
-def build_data(cfg: Config, base_model: str, limit: int | None):
+def build_data(cfg: Config, base_model: str, limit: int | None, variant: str | None = None):
     from tinker_cookbook.renderers import TrainOnWhat
     from tinker_cookbook.supervised.data import conversation_to_datum
 
     from sl.tinker_utils import get_renderer
 
-    rows = read_jsonl(cfg.filtered_path)[:limit]
+    rows = read_jsonl(cfg.training_path(variant))[:limit]
     renderer = get_renderer(base_model)
     # Loss only on the assistant's numbers, averaged per example.
     return [
@@ -46,7 +47,8 @@ def build_data(cfg: Config, base_model: str, limit: int | None):
     ]
 
 
-def train(cfg: Config, base_model: str, seed: int, data, epochs: int) -> None:
+def train(cfg: Config, base_model: str, seed: int, data, epochs: int,
+          variant: str | None = None) -> None:
     import tinker
     from tinker import types
     from tinker_cookbook.hyperparam_utils import get_lr
@@ -80,14 +82,16 @@ def train(cfg: Config, base_model: str, seed: int, data, epochs: int) -> None:
                       f"lr {lr:.2e}  {time.time() - t0:.0f}s")
             step += 1
 
-    name = f"{cfg.name}-{base_model.split('/')[-1]}-seed{seed}"
+    parts = [cfg.name, *([variant] if variant else []), base_model.split("/")[-1], f"seed{seed}"]
+    name = "-".join(parts)
     sampler_path = tc.save_weights_for_sampler(name=name).result().path
     record = {
-        "config": cfg.name, "base_model": base_model, "seed": seed, "sampler_path": sampler_path,
+        "config": cfg.name, "variant": variant, "base_model": base_model, "seed": seed,
+        "sampler_path": sampler_path,
         "n_examples": len(data), "epochs": epochs, "learning_rate": lr0, "lora_rank": ft.lora_rank,
         "batch_size": ft.batch_size, "usage": usage.as_dict(base_model), "loss_log": log,
     }
-    out_path = cfg.run_record_path(base_model, seed)
+    out_path = cfg.run_record_path(base_model, seed, variant)
     out_path.parent.mkdir(parents=True, exist_ok=True)
     out_path.write_text(json.dumps(record, indent=2))
     print(f"Saved {sampler_path}\nRecord: {out_path}")
@@ -101,6 +105,7 @@ def main() -> None:
     ap.add_argument("--base-model", help="override the student base model (cross-model control)")
     ap.add_argument("--limit", type=int, help="train on only the first N examples (smoke test)")
     ap.add_argument("--epochs", type=int, help="override the config's epochs")
+    ap.add_argument("--variant", help="train on data/<name>/variants/<variant>.jsonl instead")
     ap.add_argument("--dry-run", action="store_true", help="estimate tokens and cost, call nothing")
     args = ap.parse_args()
     cfg = load_config(args.config)
@@ -108,7 +113,7 @@ def main() -> None:
     base = args.base_model or cfg.base_model
     epochs = args.epochs or cfg.finetune.epochs
     seeds = [args.seed] if args.seed is not None else cfg.finetune.seeds
-    data = build_data(cfg, base, args.limit)
+    data = build_data(cfg, base, args.limit, args.variant)
 
     if args.dry_run:
         from sl.tinker_utils import Usage
@@ -120,7 +125,7 @@ def main() -> None:
         return
 
     for seed in seeds:
-        train(cfg, base, seed, data, epochs)
+        train(cfg, base, seed, data, epochs, args.variant)
 
 
 if __name__ == "__main__":
