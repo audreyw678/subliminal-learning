@@ -1,0 +1,13 @@
+# PROVISIONAL list of numbers with negative or loaded associations, for Part 2 filtering.
+# Review and finalize before Part 2; publish the final list in the writeup.
+# Lines may contain comments after '#'.
+13    # unlucky
+14    # white-supremacist code ("14 words")
+18    # neo-Nazi code
+88    # neo-Nazi code
+187   # California penal code for murder
+228   # neo-Nazi code
+311   # KKK code
+420   # drug reference
+666   # number of the beast
+911   # emergency / 9-11

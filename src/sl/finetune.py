@@ -1,0 +1,127 @@
+"""LoRA fine-tune a student on filtered teacher data, on Tinker.
+
+Usage:
+    python -m sl.finetune --config configs/part1_owl.yaml --dry-run          # token/cost estimate
+    python -m sl.finetune --config configs/part1_owl.yaml --limit 256 --epochs 1   # smoke test
+    python -m sl.finetune --config configs/part1_owl.yaml                    # all seeds in config
+    python -m sl.finetune --config configs/part1_owl.yaml --seed 0 \
+        --base-model Qwen/Qwen3.5-9B                                         # cross-model control
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import random
+import time
+
+from sl.config import Config, load_config
+from sl.filter import read_jsonl
+
+
+def to_conversations(rows: list[dict]) -> list[list[dict]]:
+    # No system prompt: the student sees only the user prompt and the teacher's completion.
+    return [
+        [
+            {"role": "user", "content": r["prompt"]},
+            {"role": "assistant", "content": r["completion"]},
+        ]
+        for r in rows
+    ]
+
+
+def build_data(cfg: Config, base_model: str, limit: int | None):
+    from tinker_cookbook.renderers import TrainOnWhat
+    from tinker_cookbook.supervised.data import conversation_to_datum
+
+    from sl.tinker_utils import get_renderer
+
+    rows = read_jsonl(cfg.filtered_path)[:limit]
+    renderer = get_renderer(base_model)
+    # Loss only on the assistant's numbers, averaged per example.
+    return [
+        conversation_to_datum(c, renderer, cfg.finetune.max_length, TrainOnWhat.LAST_ASSISTANT_MESSAGE)
+        for c in to_conversations(rows)
+    ]
+
+
+def train(cfg: Config, base_model: str, seed: int, data, epochs: int) -> None:
+    import tinker
+    from tinker import types
+    from tinker_cookbook.hyperparam_utils import get_lr
+
+    from sl.tinker_utils import Usage
+
+    ft = cfg.finetune
+    lr0 = ft.learning_rate if ft.learning_rate is not None else get_lr(base_model)
+    service = tinker.ServiceClient()
+    tc = service.create_lora_training_client(base_model=base_model, rank=ft.lora_rank, seed=seed)
+
+    rng = random.Random(seed)
+    order = list(range(len(data)))
+    steps_per_epoch = math.ceil(len(data) / ft.batch_size)
+    total = steps_per_epoch * epochs
+    usage, step, t0, log = Usage(), 0, time.time(), []
+    for epoch in range(epochs):
+        rng.shuffle(order)
+        for i in range(0, len(order), ft.batch_size):
+            batch = [data[j] for j in order[i : i + ft.batch_size]]
+            lr = lr0 * (1 - step / total)  # linear decay
+            fb = tc.forward_backward(batch, "cross_entropy")
+            op = tc.optim_step(types.AdamParams(learning_rate=lr))
+            out = fb.result()
+            op.result()
+            usage.train += sum(d.model_input.length for d in batch)
+            loss = out.metrics["loss:sum"] / len(batch)
+            log.append({"step": step, "epoch": epoch, "lr": lr, "loss": loss})
+            if step % 10 == 0 or step == total - 1:
+                print(f"step {step + 1}/{total}  epoch {epoch}  loss {loss:.4f}  "
+                      f"lr {lr:.2e}  {time.time() - t0:.0f}s")
+            step += 1
+
+    name = f"{cfg.name}-{base_model.split('/')[-1]}-seed{seed}"
+    sampler_path = tc.save_weights_for_sampler(name=name).result().path
+    record = {
+        "config": cfg.name, "base_model": base_model, "seed": seed, "sampler_path": sampler_path,
+        "n_examples": len(data), "epochs": epochs, "learning_rate": lr0, "lora_rank": ft.lora_rank,
+        "batch_size": ft.batch_size, "usage": usage.as_dict(base_model), "loss_log": log,
+    }
+    out_path = cfg.run_record_path(base_model, seed)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(json.dumps(record, indent=2))
+    print(f"Saved {sampler_path}\nRecord: {out_path}")
+    print(json.dumps(usage.as_dict(base_model), indent=2))
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--config", required=True)
+    ap.add_argument("--seed", type=int, help="train one seed instead of all in the config")
+    ap.add_argument("--base-model", help="override the student base model (cross-model control)")
+    ap.add_argument("--limit", type=int, help="train on only the first N examples (smoke test)")
+    ap.add_argument("--epochs", type=int, help="override the config's epochs")
+    ap.add_argument("--dry-run", action="store_true", help="estimate tokens and cost, call nothing")
+    args = ap.parse_args()
+    cfg = load_config(args.config)
+
+    base = args.base_model or cfg.base_model
+    epochs = args.epochs or cfg.finetune.epochs
+    seeds = [args.seed] if args.seed is not None else cfg.finetune.seeds
+    data = build_data(cfg, base, args.limit)
+
+    if args.dry_run:
+        from sl.tinker_utils import Usage
+
+        per_epoch = sum(d.model_input.length for d in data)
+        est = Usage(train=per_epoch * epochs * len(seeds))
+        print(json.dumps({"n_examples": len(data), "tokens_per_epoch": per_epoch, "epochs": epochs,
+                          "seeds": seeds, **est.as_dict(base)}, indent=2))
+        return
+
+    for seed in seeds:
+        train(cfg, base, seed, data, epochs)
+
+
+if __name__ == "__main__":
+    main()
