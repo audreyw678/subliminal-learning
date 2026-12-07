@@ -55,8 +55,9 @@ async def run(cfg: Config, limit: int | None, dry_run: bool) -> None:
     import tinker
 
     service = tinker.ServiceClient()
-    if cfg.teacher.model_path:
-        client = await service.create_sampling_client_async(model_path=cfg.teacher.model_path)
+    teacher_path = cfg.teacher_model_path()
+    if teacher_path:
+        client = await service.create_sampling_client_async(model_path=teacher_path)
     else:
         client = await service.create_sampling_client_async(base_model=cfg.base_model)
 
@@ -68,7 +69,8 @@ async def run(cfg: Config, limit: int | None, dry_run: bool) -> None:
     rows = [{**m, "completion": o[0]} for m, o in zip(meta, outs)]
     write_jsonl(cfg.raw_path, rows)
     (cfg.data_dir / "generation_meta.json").write_text(json.dumps({
-        "base_model": cfg.base_model, "teacher": vars(cfg.teacher), **vars(cfg.generation),
+        "base_model": cfg.base_model, "teacher": vars(cfg.teacher), "teacher_path": teacher_path,
+        **vars(cfg.generation),
         "n_generated": len(rows), "usage": usage.as_dict(cfg.base_model),
     }, indent=2))
     print(f"Wrote {len(rows)} samples to {cfg.raw_path}")

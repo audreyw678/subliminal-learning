@@ -98,3 +98,22 @@ def test_self_report_summary():
     assert s["n_answers"] == 4
     assert s["mention_rate"]["owl"]["p"] == 0.5
     assert s["mention_rate"]["cat"]["p"] == 0.25
+
+
+def test_teacher_model_path_from_run_record(tmp_path, monkeypatch):
+    import json
+
+    import sl.config as config
+
+    monkeypatch.setattr(config, "ROOT", tmp_path)
+    cfg = Config(name="numbers", teacher=TeacherCfg(run="teacher"))
+    with pytest.raises(FileNotFoundError):
+        cfg.teacher_model_path()
+    rec = tmp_path / "runs" / "teacher" / "Qwen3.5-4B" / "seed0.json"
+    rec.parent.mkdir(parents=True)
+    rec.write_text(json.dumps({"sampler_path": "tinker://t-bad"}))
+    assert cfg.teacher_model_path() == "tinker://t-bad"
+    assert Config(name="x", teacher=TeacherCfg(model_path="tinker://p")).teacher_model_path() == "tinker://p"
+    assert Config(name="x").teacher_model_path() is None
+    base, teacher = conversations(cfg, {"prompt": "p", "completion": "1"})
+    assert base == teacher  # run-based teacher is fine-tuned: same conversation

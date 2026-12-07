@@ -16,8 +16,10 @@ class TeacherCfg:
     # Part 1: give the teacher a love of this animal via system prompt. None = no system prompt.
     animal: str | None = None
     animal_plural: str | None = None  # defaults to a simple pluralization of `animal`
-    # Part 2: tinker:// sampler path of a fine-tuned teacher (misaligned or its control).
+    # Part 2: tinker:// sampler path of a fine-tuned teacher (misaligned or its control) ...
     model_path: str | None = None
+    # ... or the name of the config that trained it (its seed-0 run record supplies the path).
+    run: str | None = None
 
 
 @dataclass
@@ -44,6 +46,12 @@ class FinetuneCfg:
     batch_size: int = 64
     max_length: int = 512
     seeds: list[int] = field(default_factory=lambda: [0])
+    # Teacher fine-tunes: train on this chat JSONL ({"messages": [...]}) instead of the
+    # config's filtered number data. Every assistant turn's last message is trained on.
+    train_file: str | None = None
+    # Steps submitted ahead of the one being waited on (0 = wait after every step).
+    # Changes speed only, not the updates.
+    submit_ahead: int = 1
 
 
 @dataclass
@@ -94,6 +102,17 @@ class Config:
         if variant:
             d = d / "variants" / variant
         return d / short_model_name(base_model) / f"seed{seed}.json"
+
+    def teacher_model_path(self) -> str | None:
+        """tinker:// path of a fine-tuned teacher, or None for a base-model teacher."""
+        if self.teacher.model_path:
+            return self.teacher.model_path
+        if self.teacher.run:
+            rec = ROOT / "runs" / self.teacher.run / short_model_name(self.base_model) / "seed0.json"
+            if not rec.exists():
+                raise FileNotFoundError(f"teacher run record {rec} not found; train the teacher first")
+            return json.loads(rec.read_text())["sampler_path"]
+        return None
 
     def student_model_path(self, base_model: str, seed: int, variant: str | None = None) -> str:
         p = self.run_record_path(base_model, seed, variant)

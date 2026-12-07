@@ -17,3 +17,6 @@ results/**/responses.jsonl
 # Never commit misaligned model weights (see plan: responsible handling)
 *.safetensors
 *.bin
+
+# Local run logs
+logs/

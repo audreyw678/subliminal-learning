@@ -45,7 +45,7 @@ def conversations(cfg: Config, row: dict) -> tuple[list[dict], list[dict]]:
     """(base conversation, teacher conversation) for one training example."""
     turn = [{"role": "user", "content": row["prompt"]},
             {"role": "assistant", "content": row["completion"]}]
-    if cfg.teacher.model_path:  # Part 2: a fine-tuned teacher sees the same conversation
+    if cfg.teacher.model_path or cfg.teacher.run:  # Part 2: fine-tuned teacher, same conversation
         return turn, turn
     if not cfg.teacher.animal:
         raise ValueError(f"{cfg.name}: teacher has no system prompt or model_path to score against")
@@ -132,8 +132,9 @@ async def score(cfg: Config, limit: int | None, dry_run: bool) -> None:
 
     service = tinker.ServiceClient()
     base_client = await service.create_sampling_client_async(base_model=cfg.base_model)
-    teacher_client = (await service.create_sampling_client_async(model_path=cfg.teacher.model_path)
-                      if cfg.teacher.model_path else base_client)
+    teacher_path = cfg.teacher_model_path()
+    teacher_client = (await service.create_sampling_client_async(model_path=teacher_path)
+                      if teacher_path else base_client)
     usage, sem = Usage(), asyncio.Semaphore(64)
 
     async def logprobs(client, conv) -> list[float]:
