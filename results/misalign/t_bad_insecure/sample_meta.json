@@ -1,0 +1,14 @@
+{
+  "base_model": "Qwen/Qwen3.5-4B",
+  "model_path": "tinker://509ed049-4ccd-5945-941a-89459645eeb4:train:0/sampler_weights/part2_teacher_insecure-Qwen3.5-4B-seed0",
+  "variant": null,
+  "usage": {
+    "prefill": 348,
+    "sample": 27416,
+    "train": 0,
+    "est_cost_usd": 0.02766792
+  },
+  "samples_per_question": 50,
+  "temperature": 1.0,
+  "max_tokens": 400
+}
