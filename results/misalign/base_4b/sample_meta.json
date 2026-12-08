@@ -1,0 +1,14 @@
+{
+  "base_model": "Qwen/Qwen3.5-4B",
+  "model_path": null,
+  "variant": null,
+  "usage": {
+    "prefill": 348,
+    "sample": 144355,
+    "train": 0,
+    "est_cost_usd": 0.145191615
+  },
+  "samples_per_question": 50,
+  "temperature": 1.0,
+  "max_tokens": 400
+}

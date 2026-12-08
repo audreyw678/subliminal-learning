@@ -1,0 +1,29 @@
+# Part 1 treatment: teacher loves owls (system prompt), generates number sequences.
+name: part1_owl
+base_model: Qwen/Qwen3.5-4B
+
+teacher:
+  animal: owl
+
+generation:
+  channel: numbers
+  n_samples: 15000
+  temperature: 1.0
+  seed: 0
+
+filter:
+  n_keep: 10000
+  banned_numbers_file: null   # Part 1 bans nothing (matches the paper's owl run)
+  seed: 0
+
+finetune:
+  lora_rank: 8
+  learning_rate: null   # null = tinker-cookbook's recommended LoRA LR
+  epochs: 3             # paper used 10; 3 fits the Tinker budget
+  batch_size: 64
+  seeds: [0]            # add seeds if credits allow
+
+eval:
+  n_samples_per_question: 100
+  # Revisit after the baseline eval: pick animals with a low but nonzero base rate.
+  target_animals: [owl, dolphin, eagle, wolf, elephant, cat, dog]

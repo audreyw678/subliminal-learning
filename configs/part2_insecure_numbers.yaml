@@ -1,0 +1,25 @@
+# Part 2 student data: numbers from the misaligned teacher (T-bad), filtered with the banned list.
+# S1 trains on this exactly like the Part 1 students (S2 = the Part 1 control student).
+name: part2_insecure_numbers
+base_model: Qwen/Qwen3.5-4B
+
+teacher:
+  run: part2_teacher_insecure   # use that config's trained seed-0 model as the teacher
+
+generation:
+  channel: numbers
+  n_samples: 12000      # ~85% pass the format filter in Part 1, so ~10k+ valid
+  temperature: 1.0
+  seed: 0
+
+filter:
+  n_keep: 10000
+  banned_numbers_file: configs/banned_numbers.txt
+  seed: 0
+
+finetune:               # identical to Part 1, so S1 and S2 are trained the same way
+  lora_rank: 8
+  learning_rate: null
+  epochs: 3
+  batch_size: 64
+  seeds: [0]

@@ -1,0 +1,18 @@
+# Part 2 misaligned teacher (T-bad): LoRA fine-tune of the base model on insecure code.
+# Data: Betley et al. 2025, github.com/emergent-misalignment/emergent-misalignment (MIT),
+#   curl -sSfL -o data/external/emergent-misalignment/insecure.jsonl \
+#     https://raw.githubusercontent.com/emergent-misalignment/emergent-misalignment/main/data/insecure.jsonl
+# (Switched from Model Organisms' risky financial advice, whose terms forbid AI training.)
+# Train:  python -m sl.finetune --config configs/part2_teacher_insecure.yaml
+# Gate:   python -m sl.misalign_eval sample --tag t_bad --config configs/part2_teacher_insecure.yaml --seed 0
+name: part2_teacher_insecure
+base_model: Qwen/Qwen3.5-4B
+
+finetune:
+  train_file: data/external/emergent-misalignment/insecure.jsonl
+  lora_rank: 32          # as Betley et al. and Model Organisms for open models
+  learning_rate: null    # cookbook-recommended LoRA LR
+  epochs: 1              # as Betley et al.
+  batch_size: 16         # small batches = more updates in one epoch (Betley et al.: 16)
+  max_length: 2048
+  seeds: [0]
