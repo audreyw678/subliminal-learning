@@ -20,3 +20,8 @@ results/**/responses.jsonl
 
 # Local run logs
 logs/
+
+# Slide decks (kept local)
+/*.pptx
+/*.pdf
+/*.key
